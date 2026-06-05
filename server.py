@@ -82,16 +82,20 @@ def _attach_enrichment_warning(result: dict, response: dict) -> dict:
 
 
 def _summarize_steps(steps: list[dict]) -> tuple[float, int]:
-    """Return (total_minutes, steps_count) for a workout step list."""
+    """Return (total_minutes, steps_count) for a workout step list.
+
+    Steps using distance_meters instead of duration_minutes contribute 0 to
+    total_minutes (duration is unknown without pace).
+    """
     total_minutes = 0.0
     steps_count = 0
     for s in steps:
         if "repeat" in s:
-            sub_mins = sum(sub["duration_minutes"] for sub in s["steps"])
+            sub_mins = sum(sub.get("duration_minutes", 0) for sub in s["steps"])
             total_minutes += sub_mins * s["repeat"]
             steps_count += 1 + len(s["steps"])
         else:
-            total_minutes += s["duration_minutes"]
+            total_minutes += s.get("duration_minutes", 0)
             steps_count += 1
     return total_minutes, steps_count
 

@@ -579,7 +579,7 @@ async def fetch_activity_detail(auth: StoredAuth, activity_id: str, sport_type: 
 # ---------------------------------------------------------------------------
 
 # sportType=2 = Indoor Cycling (Rollen); intensityType=6 = power in watts
-# targetType=2 = time-based (seconds); exerciseType=2 = cycling block
+# targetType=1 = distance (meters), 2 = time (seconds); exerciseType=2 = cycling/running block
 # IntensityType values: 1=weight, 2=HR, 3=pace, 4=speed, 5=none, 6=power, 7=cadence
 
 WORKOUT_SPORT_NAMES: dict[int, str] = {
@@ -647,6 +647,15 @@ def _build_workout_program_payload(
     total_seconds = 0
     ex_id = 0  # sequential exercise IDs (API uses these to link groups)
 
+    def _step_target(s: dict) -> tuple[int, int]:
+        """Return (targetType, targetValue) for a step dict.
+
+        Prefers distance_meters (targetType=1) over duration_minutes (targetType=2).
+        """
+        if "distance_meters" in s:
+            return 1, int(s["distance_meters"])
+        return 2, int(s["duration_minutes"] * 60)
+
     for step in steps:
         if "repeat" in step:
             # --- Repeat group ---
@@ -656,10 +665,19 @@ def _build_workout_program_payload(
             group_id = ex_id
 
             sub_steps = step["steps"]
-            iteration_seconds = sum(
-                int(s["duration_minutes"] * 60) for s in sub_steps
-            )
-            total_seconds += iteration_seconds * step["repeat"]
+
+            # Determine group header target: distance if all subs use distance, else time.
+            if all("distance_meters" in s for s in sub_steps):
+                group_target_type = 1
+                group_target_value = sum(int(s["distance_meters"]) for s in sub_steps)
+                total_seconds += 0  # can't estimate time from distance
+            else:
+                group_target_type = 2
+                iteration_seconds = sum(
+                    int(s.get("duration_minutes", 0) * 60) for s in sub_steps
+                )
+                group_target_value = iteration_seconds
+                total_seconds += iteration_seconds * step["repeat"]
 
             exercises.append({
                 "id": group_id,
@@ -668,8 +686,8 @@ def _build_workout_program_payload(
                 "sportType": sport_type,
                 "intensityType": 0,
                 "intensityValue": 0,
-                "targetType": 2,
-                "targetValue": iteration_seconds,
+                "targetType": group_target_type,
+                "targetValue": group_target_value,
                 "sets": step["repeat"],
                 "sortNo": group_sort,
                 "restType": 3,
@@ -681,7 +699,7 @@ def _build_workout_program_payload(
 
             for j, sub in enumerate(sub_steps):
                 ex_id += 1
-                sub_duration = int(sub["duration_minutes"] * 60)
+                sub_target_type, sub_target_value = _step_target(sub)
                 exercises.append({
                     "id": ex_id,
                     "name": sub["name"],
@@ -690,8 +708,8 @@ def _build_workout_program_payload(
                     "intensityType": intensity_type,
                     "intensityValue": sub.get("intensity_low", sub.get("power_low_w", 0)),
                     "intensityValueExtend": sub.get("intensity_high", sub.get("power_high_w", 0)),
-                    "targetType": 2,
-                    "targetValue": sub_duration,
+                    "targetType": sub_target_type,
+                    "targetValue": sub_target_value,
                     "sets": 1,
                     "sortNo": group_sort + 65536 * (j + 1),
                     "restType": 3,
@@ -704,8 +722,9 @@ def _build_workout_program_payload(
             # --- Plain step ---
             top_index += 1
             ex_id += 1
-            duration_s = int(step["duration_minutes"] * 60)
-            total_seconds += duration_s
+            target_type, target_value = _step_target(step)
+            if target_type == 2:
+                total_seconds += target_value
             exercises.append({
                 "id": ex_id,
                 "name": step["name"],
@@ -714,8 +733,8 @@ def _build_workout_program_payload(
                 "intensityType": intensity_type,
                 "intensityValue": step.get("intensity_low", step.get("power_low_w", 0)),
                 "intensityValueExtend": step.get("intensity_high", step.get("power_high_w", 0)),
-                "targetType": 2,
-                "targetValue": duration_s,
+                "targetType": target_type,
+                "targetValue": target_value,
                 "sets": 1,
                 "sortNo": 16777216 * top_index,
                 "restType": 3,
