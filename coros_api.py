@@ -651,9 +651,10 @@ def _build_workout_program_payload(
         """Return (targetType, targetValue) for a step dict.
 
         Prefers distance_meters (targetType=1) over duration_minutes (targetType=2).
+        Coros API stores distance in centimeters (multiply meters by 100).
         """
         if "distance_meters" in s:
-            return 1, int(s["distance_meters"])
+            return 1, int(s["distance_meters"] * 100)
         return 2, int(s["duration_minutes"] * 60)
 
     for step in steps:
@@ -669,7 +670,7 @@ def _build_workout_program_payload(
             # Determine group header target: distance if all subs use distance, else time.
             if all("distance_meters" in s for s in sub_steps):
                 group_target_type = 1
-                group_target_value = sum(int(s["distance_meters"]) for s in sub_steps)
+                group_target_value = sum(int(s["distance_meters"] * 100) for s in sub_steps)
                 total_seconds += 0  # can't estimate time from distance
             else:
                 group_target_type = 2

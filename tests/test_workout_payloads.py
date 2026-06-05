@@ -331,6 +331,41 @@ def test_cycling_sport_and_intensity_types_propagate():
     assert payload["exercises"][0]["intensityType"] == 2
 
 
+def test_distance_meters_plain_step_encodes_centimeters():
+    """distance_meters is stored as centimeters (x100) in targetValue; targetType=1."""
+    payload = _build_workout_program_payload(
+        name="100m sprint",
+        steps=[{"name": "Sprint", "distance_meters": 100, "intensity_low": 0, "intensity_high": 0}],
+        sport_type=100,
+        intensity_type=5,
+    )
+    ex = payload["exercises"][0]
+    assert ex["targetType"] == 1
+    assert ex["targetValue"] == 10000  # 100m * 100 = 10000 cm
+    assert payload["estimatedTime"] == 0  # no time contribution from distance steps
+
+
+def test_distance_meters_repeat_group_encodes_centimeters():
+    """In a repeat group of distance steps, group header and subs all use centimeters."""
+    payload = _build_workout_program_payload(
+        name="16x sprints",
+        steps=[{"repeat": 4, "steps": [
+            {"name": "Jog",    "distance_meters": 100, "intensity_low": 0, "intensity_high": 0},
+            {"name": "Sprint", "distance_meters": 100, "intensity_low": 0, "intensity_high": 0},
+        ]}],
+        sport_type=100,
+        intensity_type=5,
+    )
+    header, sub1, sub2 = payload["exercises"]
+    assert header["targetType"] == 1
+    assert header["targetValue"] == 20000  # (100 + 100) * 100 cm
+    assert sub1["targetType"] == 1
+    assert sub1["targetValue"] == 10000
+    assert sub2["targetType"] == 1
+    assert sub2["targetValue"] == 10000
+    assert payload["estimatedTime"] == 0
+
+
 # ---------------------------------------------------------------------------
 # Strength catalog cache (_load_strength_catalog)
 # ---------------------------------------------------------------------------
