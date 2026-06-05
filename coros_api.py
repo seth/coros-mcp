@@ -579,7 +579,7 @@ async def fetch_activity_detail(auth: StoredAuth, activity_id: str, sport_type: 
 # ---------------------------------------------------------------------------
 
 # sportType=2 = Indoor Cycling (Rollen); intensityType=6 = power in watts
-# targetType=1 = distance (meters), 2 = time (seconds); exerciseType=2 = cycling/running block
+# targetType=2 = time (seconds), 5 = distance (centimeters); exerciseType=2 = run/cycle block
 # IntensityType values: 1=weight, 2=HR, 3=pace, 4=speed, 5=none, 6=power, 7=cadence
 
 WORKOUT_SPORT_NAMES: dict[int, str] = {
@@ -596,10 +596,15 @@ def _parse_workout(item: dict) -> dict:
     for ex in item.get("exercises", []):
         exercises.append({
             "name": ex.get("name"),
+            "exercise_type": ex.get("exerciseType"),
+            "target_type": ex.get("targetType"),
+            "target_value": ex.get("targetValue"),
             "duration_seconds": ex.get("targetValue"),
             "intensity_low": ex.get("intensityValue"),
             "intensity_high": ex.get("intensityValueExtend"),
             "sets": ex.get("sets", 1),
+            "is_group": ex.get("isGroup"),
+            "group_id": ex.get("groupId"),
         })
     sport = item.get("sportType")
     return {
@@ -650,11 +655,11 @@ def _build_workout_program_payload(
     def _step_target(s: dict) -> tuple[int, int]:
         """Return (targetType, targetValue) for a step dict.
 
-        Prefers distance_meters (targetType=1) over duration_minutes (targetType=2).
+        Prefers distance_meters (targetType=5) over duration_minutes (targetType=2).
         Coros API stores distance in centimeters (multiply meters by 100).
         """
         if "distance_meters" in s:
-            return 1, int(s["distance_meters"] * 100)
+            return 5, int(s["distance_meters"] * 100)
         return 2, int(s["duration_minutes"] * 60)
 
     for step in steps:
@@ -669,7 +674,7 @@ def _build_workout_program_payload(
 
             # Determine group header target: distance if all subs use distance, else time.
             if all("distance_meters" in s for s in sub_steps):
-                group_target_type = 1
+                group_target_type = 5
                 group_target_value = sum(int(s["distance_meters"] * 100) for s in sub_steps)
                 total_seconds += 0  # can't estimate time from distance
             else:
