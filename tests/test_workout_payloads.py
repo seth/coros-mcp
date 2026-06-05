@@ -332,7 +332,7 @@ def test_cycling_sport_and_intensity_types_propagate():
 
 
 def test_distance_meters_plain_step_encodes_centimeters():
-    """distance_meters is stored as centimeters (x100) in targetValue; targetType=1."""
+    """distance_meters → targetType=5, centimeters, targetDisplayUnit=1 (meters)."""
     payload = _build_workout_program_payload(
         name="100m sprint",
         steps=[{"name": "Sprint", "distance_meters": 100, "intensity_low": 0, "intensity_high": 0}],
@@ -342,6 +342,7 @@ def test_distance_meters_plain_step_encodes_centimeters():
     ex = payload["exercises"][0]
     assert ex["targetType"] == 5
     assert ex["targetValue"] == 10000  # 100m * 100 = 10000 cm
+    assert ex["targetDisplayUnit"] == 1  # display as meters, not km
     assert payload["estimatedTime"] == 0  # no time contribution from distance steps
 
 
@@ -359,11 +360,29 @@ def test_distance_meters_repeat_group_encodes_centimeters():
     header, sub1, sub2 = payload["exercises"]
     assert header["targetType"] == 5
     assert header["targetValue"] == 20000  # (100 + 100) * 100 cm
+    assert header["targetDisplayUnit"] == 1
     assert sub1["targetType"] == 5
     assert sub1["targetValue"] == 10000
+    assert sub1["targetDisplayUnit"] == 1
     assert sub2["targetType"] == 5
     assert sub2["targetValue"] == 10000
     assert payload["estimatedTime"] == 0
+
+
+def test_is_rest_sets_exercise_type_4():
+    """is_rest=True on a step uses exerciseType=4 (rest block)."""
+    payload = _build_workout_program_payload(
+        name="sprint+rest",
+        steps=[{"repeat": 3, "steps": [
+            {"name": "Sprint",    "distance_meters": 100, "intensity_low": 0, "intensity_high": 0},
+            {"name": "Walk/Rest", "distance_meters": 100, "intensity_low": 0, "intensity_high": 0, "is_rest": True},
+        ]}],
+        sport_type=1,
+        intensity_type=5,
+    )
+    _, sprint, rest = payload["exercises"]
+    assert sprint["exerciseType"] == 2
+    assert rest["exerciseType"] == 4
 
 
 # ---------------------------------------------------------------------------
