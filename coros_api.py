@@ -657,10 +657,10 @@ def _build_workout_program_payload(
 
         Prefers distance_meters (targetType=5) over duration_minutes (targetType=2).
         Coros API stores distance in centimeters (multiply meters by 100).
-        targetDisplayUnit=1 tells the app to display meters; 0 = default (time/km).
+        targetDisplayUnit: 0=default/km, 1=km explicit, 2=meters.
         """
         if "distance_meters" in s:
-            return 5, int(s["distance_meters"] * 100), 1
+            return 5, int(s["distance_meters"] * 100), 2
         return 2, int(s["duration_minutes"] * 60), 0
 
     for step in steps:
@@ -677,7 +677,7 @@ def _build_workout_program_payload(
             if all("distance_meters" in s for s in sub_steps):
                 group_target_type = 5
                 group_target_value = sum(int(s["distance_meters"] * 100) for s in sub_steps)
-                group_display_unit = 1
+                group_display_unit = 2
                 total_seconds += 0  # can't estimate time from distance
             else:
                 group_target_type = 2

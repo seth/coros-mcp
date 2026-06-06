@@ -342,7 +342,7 @@ def test_distance_meters_plain_step_encodes_centimeters():
     ex = payload["exercises"][0]
     assert ex["targetType"] == 5
     assert ex["targetValue"] == 10000  # 100m * 100 = 10000 cm
-    assert ex["targetDisplayUnit"] == 1  # display as meters, not km
+    assert ex["targetDisplayUnit"] == 2  # 2=meters, 1=km
     assert payload["estimatedTime"] == 0  # no time contribution from distance steps
 
 
@@ -360,10 +360,10 @@ def test_distance_meters_repeat_group_encodes_centimeters():
     header, sub1, sub2 = payload["exercises"]
     assert header["targetType"] == 5
     assert header["targetValue"] == 20000  # (100 + 100) * 100 cm
-    assert header["targetDisplayUnit"] == 1
+    assert header["targetDisplayUnit"] == 2
     assert sub1["targetType"] == 5
     assert sub1["targetValue"] == 10000
-    assert sub1["targetDisplayUnit"] == 1
+    assert sub1["targetDisplayUnit"] == 2
     assert sub2["targetType"] == 5
     assert sub2["targetValue"] == 10000
     assert payload["estimatedTime"] == 0
