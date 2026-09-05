@@ -1116,7 +1116,31 @@ async def get_cache_status() -> dict:
 # ---------------------------------------------------------------------------
 
 def main():
-    mcp.run()
+    """Run the MCP server.
+
+    Defaults to stdio for direct clients. `--transport streamable-http` serves on
+    loopback instead, which is what a sandboxed agent needs: it cannot spawn a
+    stdio server without pulling it inside the sandbox, where the server would
+    lose both its Coros credentials and its network access.
+    """
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="coros-mcp", description="Coros MCP server")
+    parser.add_argument(
+        "--transport",
+        default="stdio",
+        choices=["stdio", "streamable-http"],
+        help="Transport to serve on (default: stdio)",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host for streamable-http")
+    parser.add_argument("--port", type=int, default=8812, help="Bind port for streamable-http")
+    parser.add_argument("--path", default="/mcp", help="URL path for streamable-http")
+    args = parser.parse_args()
+
+    if args.transport == "stdio":
+        mcp.run()
+    else:
+        mcp.run(transport="streamable-http", host=args.host, port=args.port, path=args.path)
 
 
 if __name__ == "__main__":

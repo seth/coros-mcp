@@ -217,8 +217,11 @@ def cmd_cache_status() -> int:
 
 
 def cmd_serve() -> int:
-    """Start the MCP server (stdio mode)."""
+    """Start the MCP server. Flags after `serve` are forwarded to the server."""
     import server
+    # server.main() parses sys.argv itself; drop the "serve" subcommand so its
+    # parser sees only the transport flags.
+    sys.argv = [f"{sys.argv[0]} serve", *sys.argv[2:]]
     server.main()
     return 0
 
@@ -228,7 +231,10 @@ def cmd_help() -> int:
         """Coros MCP Server — CLI
 
 Usage:
-  coros-mcp serve                   Start the MCP server (used by Claude Code / OpenClaw)
+  coros-mcp serve                   Start the MCP server on stdio
+  coros-mcp serve --transport streamable-http [--host H] [--port P] [--path /mcp]
+                                    Serve over HTTP on loopback instead, for
+                                    sandboxed agents that cannot spawn stdio servers
   coros-mcp auth                    Authenticate with your Coros account (web + mobile)
   coros-mcp auth-web                Authenticate web API only (no sleep data)
   coros-mcp auth-mobile             Authenticate mobile API only (sleep data)
