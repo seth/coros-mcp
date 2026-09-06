@@ -413,7 +413,7 @@ async def get_sleep_data(weeks: int = 4) -> dict:
         try:
             coros_api._assert_mobile_login_allowed("Fetching sleep data")
         except coros_api.MobileLoginBlocked as exc:
-            return {"error": str(exc), "records": [], "count": 0}
+            return {"error": str(exc), "records": [], "count": 0, "refused": True}
 
     weeks = max(1, min(weeks, 52))
     end_dt = datetime.now(tz=LOCAL_TZ) if LOCAL_TZ is not None else datetime.now()

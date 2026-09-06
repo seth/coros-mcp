@@ -1561,6 +1561,11 @@ async def _ensure_mobile_token(auth: StoredAuth) -> bool:
     for candidate in _mobile_region_candidates(region):
         try:
             mobile_token, mobile_payload = await _mobile_login(email, password, candidate)
+        except MobileLoginBlocked:
+            # Deliberate refusal, not a login failure. Propagate it so the caller
+            # can say why sleep is unavailable instead of reporting a missing
+            # token and advising the very command that is being prevented.
+            raise
         except Exception as e:
             logger.debug("Mobile login on region %s failed: %s", candidate, e)
             continue
@@ -1590,10 +1595,12 @@ async def fetch_sleep(auth: StoredAuth, start_day: str, end_day: str) -> list[Sl
 
     start_day / end_day: YYYYMMDD strings.
     """
+    # A MobileLoginBlocked from here is deliberate and propagates to the caller.
     if not await _ensure_mobile_token(auth):
         raise ValueError(
-            "No mobile API token available. Set COROS_EMAIL and COROS_PASSWORD in .env "
-            "for automatic acquisition, or run: coros-mcp auth-mobile"
+            "No mobile API token available, and one could not be acquired. "
+            "Acquiring it requires a mobile login, which signs the account out "
+            "of the Coros phone app — see COROS_ALLOW_MOBILE_LOGIN."
         )
 
     mobile_base = MOBILE_BASE_URLS.get(
