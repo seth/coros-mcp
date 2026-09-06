@@ -135,6 +135,33 @@ def _mobile_encrypt(plaintext: str, app_key: str) -> str:
     return base64.b64encode(cipher.encrypt(padded)).decode("ascii")
 
 
+class MobileLoginBlocked(RuntimeError):
+    """Raised instead of authenticating against the Coros mobile API.
+
+    A mobile login invalidates the session on the account's phone — logging the
+    owner out of the Coros app. That is not an acceptable side effect of an
+    agent asking for sleep data, so it is refused by default rather than left as
+    something a caller has to remember.
+
+    Note this covers "refresh" too: _refresh_mobile_token replays the stored
+    credentials against the same login endpoint, so it is a login by any
+    behaviour that matters.
+
+    Set COROS_ALLOW_MOBILE_LOGIN=1 to permit it deliberately, from a terminal,
+    accepting that the phone will be signed out.
+    """
+
+
+def _assert_mobile_login_allowed(what: str) -> None:
+    if os.environ.get("COROS_ALLOW_MOBILE_LOGIN", "").strip().lower() not in ("1", "true", "yes"):
+        raise MobileLoginBlocked(
+            f"{what} refused: authenticating against the Coros mobile API signs "
+            "the account out of the Coros phone app. Sleep data is unavailable "
+            "without it. Set COROS_ALLOW_MOBILE_LOGIN=1 and re-run from a "
+            "terminal if you intend to accept being logged out on the phone."
+        )
+
+
 async def _mobile_login(email: str, password: str, region: str = "eu") -> tuple[str, dict]:
     """
     Authenticate against the Coros mobile API with encrypted credentials.
@@ -142,6 +169,7 @@ async def _mobile_login(email: str, password: str, region: str = "eu") -> tuple[
     Returns (access_token, login_payload_for_replay).
     The login_payload can be replayed to refresh the token without re-entering credentials.
     """
+    _assert_mobile_login_allowed("Coros mobile login")
     mobile_base = MOBILE_BASE_URLS.get(region, MOBILE_BASE_URLS["eu"])
     url = mobile_base + MOBILE_LOGIN_ENDPOINT
     app_key = str(random.randint(1_000_000_000_000_000, 9_999_999_999_999_999))
@@ -1455,6 +1483,8 @@ async def _refresh_mobile_token(auth: StoredAuth) -> bool:
     if not auth.mobile_login_payload:
         return False
 
+    _assert_mobile_login_allowed("Coros mobile token refresh")
+
     mobile_base = MOBILE_BASE_URLS.get(
         auth.mobile_region or auth.region, MOBILE_BASE_URLS["eu"]
     )
@@ -1499,9 +1529,10 @@ def _mobile_region_candidates(web_region: str) -> list[str]:
     COROS_MOBILE_REGION pins it when you already know; otherwise try the rest.
     """
     pinned = os.environ.get("COROS_MOBILE_REGION", "").strip().lower()
-    order = [pinned] if pinned else [web_region]
-    order += [r for r in ("eu", "us", "asia") if r not in order]
-    return [r for r in order if r]
+    # Deliberately one host, not a sweep. Each attempt is a login, and each
+    # login signs the phone out, so guessing across regions would sign the
+    # owner out several times over to find the right one.
+    return [pinned or web_region]
 
 
 async def _ensure_mobile_token(auth: StoredAuth) -> bool:

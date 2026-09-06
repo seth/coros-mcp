@@ -69,7 +69,8 @@ def cmd_auth() -> int:
     print()
     print("Authenticating…")
     try:
-        auth = asyncio.run(login(email, password, region, skip_mobile=False))
+        # Web only: skip_mobile=False would sign the phone out of the Coros app.
+        auth = asyncio.run(login(email, password, region, skip_mobile=True))
         print(f"✓ Authenticated as user {auth.user_id} (region: {auth.region})")
         print("  Token stored securely. You only need to do this once.")
         return 0

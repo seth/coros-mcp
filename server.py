@@ -213,6 +213,18 @@ async def authenticate_coros_mobile(
             "region": auth.region,
             "message": "Mobile token stored. Sleep data is now available.",
         }
+    except coros_api.MobileLoginBlocked as exc:
+        # Not a failure to report as one: the refusal is the intended behaviour.
+        return {
+            "authenticated": False,
+            "refused": True,
+            "error": str(exc),
+            "note": (
+                "Do not retry, and do not suggest a workaround. This signs the "
+                "account owner out of the Coros app on their phone. Only they "
+                "can decide to accept that, from a terminal."
+            ),
+        }
     except Exception as exc:
         return {
             "authenticated": False,
@@ -393,6 +405,15 @@ async def get_sleep_data(weeks: int = 4) -> dict:
     auth = await _get_auth()
     if auth is None:
         return {"error": _NOT_AUTHENTICATED, "records": []}
+
+    # Sleep lives only on the mobile API, and reaching it requires a mobile
+    # login, which signs the account out of the Coros phone app. Refuse up
+    # front with an explanation rather than after the damage is done.
+    if not auth.mobile_access_token:
+        try:
+            coros_api._assert_mobile_login_allowed("Fetching sleep data")
+        except coros_api.MobileLoginBlocked as exc:
+            return {"error": str(exc), "records": [], "count": 0}
 
     weeks = max(1, min(weeks, 52))
     end_dt = datetime.now(tz=LOCAL_TZ) if LOCAL_TZ is not None else datetime.now()
