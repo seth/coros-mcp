@@ -10,11 +10,14 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import random
 import time
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 from auth.storage import get_token, store_token
 from models import (
@@ -1452,7 +1455,9 @@ async def _refresh_mobile_token(auth: StoredAuth) -> bool:
     if not auth.mobile_login_payload:
         return False
 
-    mobile_base = MOBILE_BASE_URLS.get(auth.region, MOBILE_BASE_URLS["eu"])
+    mobile_base = MOBILE_BASE_URLS.get(
+        auth.mobile_region or auth.region, MOBILE_BASE_URLS["eu"]
+    )
     url = mobile_base + MOBILE_LOGIN_ENDPOINT
     headers: dict[str, str] = {
         "content-type": "application/json",
@@ -1484,6 +1489,21 @@ async def _refresh_mobile_token(auth: StoredAuth) -> bool:
 # Mobile token — lazy acquisition and refresh
 # ---------------------------------------------------------------------------
 
+def _mobile_region_candidates(web_region: str) -> list[str]:
+    """Mobile hosts to try, in order.
+
+    An account's mobile API and web API do not have to live in the same region:
+    a Training Hub account served by teameuapi.coros.com can have its mobile
+    account on api.coros.com, and logging in against the wrong host returns
+    "Account is not registered" — indistinguishable from a bad password.
+    COROS_MOBILE_REGION pins it when you already know; otherwise try the rest.
+    """
+    pinned = os.environ.get("COROS_MOBILE_REGION", "").strip().lower()
+    order = [pinned] if pinned else [web_region]
+    order += [r for r in ("eu", "us", "asia") if r not in order]
+    return [r for r in order if r]
+
+
 async def _ensure_mobile_token(auth: StoredAuth) -> bool:
     """Ensure auth has a valid mobile access token, acquiring one on-demand if needed.
 
@@ -1507,14 +1527,22 @@ async def _ensure_mobile_token(auth: StoredAuth) -> bool:
     if creds is None:
         return False
     email, password, region = creds
-    try:
-        mobile_token, mobile_payload = await _mobile_login(email, password, region)
+    for candidate in _mobile_region_candidates(region):
+        try:
+            mobile_token, mobile_payload = await _mobile_login(email, password, candidate)
+        except Exception as e:
+            logger.debug("Mobile login on region %s failed: %s", candidate, e)
+            continue
         auth.mobile_access_token = mobile_token
         auth.mobile_login_payload = mobile_payload
+        auth.mobile_region = candidate
         _save_auth(auth)
+        if candidate != region:
+            logger.info(
+                "Mobile login succeeded on region %s (web region is %s)", candidate, region
+            )
         return True
-    except Exception:
-        return False
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1537,7 +1565,9 @@ async def fetch_sleep(auth: StoredAuth, start_day: str, end_day: str) -> list[Sl
             "for automatic acquisition, or run: coros-mcp auth-mobile"
         )
 
-    mobile_base = MOBILE_BASE_URLS.get(auth.region, MOBILE_BASE_URLS["eu"])
+    mobile_base = MOBILE_BASE_URLS.get(
+        auth.mobile_region or auth.region, MOBILE_BASE_URLS["eu"]
+    )
     url = mobile_base + ENDPOINTS["sleep"]
     sleep_payload = {
         "allDeviceSleep": 1,

@@ -73,7 +73,11 @@ class StoredAuth(BaseModel):
     user_id: str
     region: str
     timestamp: int  # Unix milliseconds
-    mobile_access_token: str | None = None   # token for apieu.coros.com (sleep data)
+    mobile_access_token: str | None = None   # token for the mobile API (sleep data)
+    # Mobile host the token was minted on. Not always the same as `region`:
+    # one account can be served by teameuapi (web, eu) and api.coros.com
+    # (mobile, us). A token is only valid on the host that issued it.
+    mobile_region: str | None = None
     mobile_login_payload: dict | None = None  # encrypted login body for auto-refresh
 
     def __repr__(self) -> str:
