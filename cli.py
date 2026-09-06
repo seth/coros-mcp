@@ -1,6 +1,7 @@
 """CLI commands for Coros MCP Server."""
 import asyncio
 import getpass
+import os
 import sys
 import time
 
@@ -9,20 +10,45 @@ from coros_api import TOKEN_TTL_MS, get_stored_auth, login, login_mobile, try_au
 
 
 def _prompt_credentials() -> tuple[str, str, str]:
-    """Prompt for email, password, and region. Returns (email, password, region)."""
-    email = input("Email: ").strip()
+    """Resolve email, password, and region.
+
+    Environment first, prompt second. The env path is what lets `auth` and
+    `auth-mobile` run unattended — from a launchd service, or with credentials
+    piped in from a secret store — instead of only from a human's terminal.
+    Falling back to prompting keeps the interactive setup flow unchanged.
+    """
+    env_email = os.environ.get("COROS_EMAIL", "").strip()
+    env_password = os.environ.get("COROS_PASSWORD", "")
+    region = os.environ.get("COROS_REGION", "").strip().lower()
+
+    if env_email and env_password:
+        if not region:
+            region = "eu"
+        if region not in ("eu", "us", "asia"):
+            print(f"Warning: unknown region '{region}', using it anyway.")
+        print(f"Using COROS_EMAIL from the environment ({env_email}), region {region}.")
+        return env_email, env_password, region
+
+    if not sys.stdin.isatty():
+        print(
+            "Error: no terminal to prompt on. Set COROS_EMAIL and COROS_PASSWORD "
+            "(and optionally COROS_REGION) to authenticate non-interactively."
+        )
+        sys.exit(1)
+
+    email = env_email or input("Email: ").strip()
     if not email:
         print("Error: email is required.")
         sys.exit(1)
 
-    password = getpass.getpass("Password: ")
+    password = env_password or getpass.getpass("Password: ")
     if not password:
         print("Error: password is required.")
         sys.exit(1)
 
     print()
     print("Region options: eu, us, asia")
-    region = input("Region [eu]: ").strip().lower() or "eu"
+    region = region or input("Region [eu]: ").strip().lower() or "eu"
     if region not in ("eu", "us", "asia"):
         print(f"Warning: unknown region '{region}', using it anyway.")
     return email, password, region
