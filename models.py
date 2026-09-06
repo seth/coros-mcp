@@ -74,9 +74,11 @@ class StoredAuth(BaseModel):
     region: str
     timestamp: int  # Unix milliseconds
     mobile_access_token: str | None = None   # token for the mobile API (sleep data)
-    # Mobile host the token was minted on. Not always the same as `region`:
-    # one account can be served by teameuapi (web, eu) and api.coros.com
-    # (mobile, us). A token is only valid on the host that issued it.
+    # Mobile host the token was minted on. Normally the same as `region`, but
+    # recorded separately because a token is only valid on the host that issued
+    # it, and the mobile login falls back across hosts when one rejects the
+    # account. Without this, a fallback would mint a token on one host and then
+    # spend it against another.
     mobile_region: str | None = None
     mobile_login_payload: dict | None = None  # encrypted login body for auto-refresh
 

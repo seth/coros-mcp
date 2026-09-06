@@ -254,14 +254,40 @@ async def check_coros_auth() -> dict:
     else:
         mobile_status = "missing (run auth or auth-mobile)"
 
-    return {
-        "authenticated": bool(auth.access_token),
+    # A stored, unexpired token is not the same as a working one. Coros accepts
+    # a login on any regional host but only honours the token on the host that
+    # matches the account, so a token can be present, in-date, and rejected by
+    # every endpoint with "Access token is invalid". Reporting local presence as
+    # "authenticated" hides exactly that failure, so validate against the API.
+    web_valid: bool | None = None
+    web_error: str | None = None
+    if auth.access_token:
+        try:
+            await coros_api.fetch_hrv(auth)
+            web_valid = True
+        except Exception as e:
+            web_valid = False
+            web_error = str(e)[:200]
+
+    result = {
+        "authenticated": bool(web_valid),
+        "token_present": bool(auth.access_token),
+        "validated_against_api": web_valid is not None,
         "user_id": auth.user_id,
         "region": auth.region,
+        "mobile_region": auth.mobile_region or auth.region,
         "expires_in_hours": remaining_hours,
         "mobile_authenticated": has_mobile,
         "mobile_token_status": mobile_status,
     }
+    if web_valid is False:
+        result["web_error"] = web_error
+        result["hint"] = (
+            "The token is stored and in-date but the API rejects it. That is "
+            "usually the wrong region: login succeeds on any host, the token "
+            "only works on the account's own. Try COROS_REGION=us / eu / asia."
+        )
+    return result
 
 
 # ---------------------------------------------------------------------------
